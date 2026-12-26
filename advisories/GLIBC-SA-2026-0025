@@ -1,0 +1,48 @@
+gettext: Directory traversal via the LANGUAGE environment variable
+
+The gettext family of functions in the GNU C Library version 2.0 and
+later accept LANGUAGE environment variable entries that contain '/' or
+that are equal to "..", unless the program is setuid or setgid
+(AT_SECURE).  An attacker who can set LANGUAGE in the environment of a
+program that uses gettext can make it load a message catalog (.mo file)
+from an arbitrary location in the file system. A crafted .mo file can
+crash the program through out-of-range offsets, or supply translations
+whose format directives do not match the arguments passed by the program.
+That causes undefined behaviour in the printf family of functions and
+may allow arbitrary code execution with the privileges of the program.
+The safety of message catalogs relies on them being installed in trusted,
+read-only locations, and the directory traversal bypasses this.
+
+The fix for CVE-2014-0475 rejects ".." path components in locale names
+passed to setlocale or taken from the LC_ALL, LC_* and LANG environment
+variables.  gettext reads LANGUAGE directly and appends each
+colon-separated entry to the message catalog directory, so that fix did
+not cover LANGUAGE.
+
+LANGUAGE is only used when the LC_MESSAGES locale is not "C",
+"C.<encoding>" or "POSIX", so the attacker must also be able to select
+another installed locale, for example through LANG or LC_ALL.
+Exploitation also requires that the attacker can place the crafted file
+in a location readable by the target program, and that the environment
+crosses a trust boundary without the program running as AT_SECURE.  An
+example is an SSH server that accepts LANGUAGE and LANG from clients
+through the AcceptEnv directive and restricts an account to a forced
+command; the attacker may use this to escape the restriction.
+
+CVE-Id: CVE-2026-84243
+Public-Date: 2014-07-11
+Vulnerable-Commit: 24906b43b9bd9108aef17d18dfbb8764212085f7 (1.09-261)
+Fix-Commit: 03067f3c5e39aec5ec250a44bc1b395a1afd45e8 (2.45)
+Fix-Commit: 438677ef498552b28c2060060c9e3947373f1e2c (2.44-77)
+Fix-Commit: 45e49b1ea2e58dc06d372adf346f9e8cac4ff767 (2.43-81)
+Fix-Commit: f4fa8bf4cd845d837a44e11cbc1f301b3c390735 (2.42-110)
+Fix-Commit: bbdd55995f66a155ac043a49a8084e2414f96cde (2.41-173)
+Fix-Commit: 7506abf7a852c0e9aa0013000bb87235fb9b3944 (2.40-272)
+Fix-Commit: 80e1623933558cd8f3ce055398fd627c7f598f01 (2.39-337)
+Fix-Commit: 9fa2a0e0706eee76397f7d0215ff682595acfc2e (2.38-259)
+Fix-Commit: 7056813153b65007064d820998cbdb036e21d700 (2.37-228)
+Fix-Commit: 9f5618167ace74d8b548f527bd399b1acd7fa695 (2.36-300)
+Fix-Commit: c2b1651cab83e16189c7ebbf8a0496432c0c11d5 (2.35-436)
+Fix-Commit: 939c46daad7a813014bdb2b9ca7e060a48416fe6 (2.34-562)
+Reported-By: Florian Weimer <fweimer@redhat.com>
+CVSS: CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H - 7.0
