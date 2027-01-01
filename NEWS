@@ -100,6 +100,38 @@ Major new features:
   It allows waiting on multiple futexes at the same time, reporting the
   index of the woken one.
 
+* A new tunable, glibc.rtld.require_pie, makes the dynamic loader refuse to
+  start position-dependent (non-PIE) executables.  It can be enforced
+  system-wide with a nonoverridable entry in /etc/tunables.conf.
+
+* A new tunable, glibc.rtld.refuse_textrel, can be set to 1 to make the
+  dynamic loader refuse to load programs and shared objects with text
+  relocations.
+
+* A new tunable, glibc.rtld.refuse_rwx_segments, can be set to 1 to make
+  the dynamic loader refuse to load programs and shared objects with a
+  loadable segment that is both writable and executable.
+
+* A new tunable, glibc.rtld.bind_now, disables lazy binding like the
+  LD_BIND_NOW environment variable.  When set in /etc/tunables.conf, it
+  also applies to AT_SECURE processes.
+
+* A new tunable, glibc.rtld.ignore_relative_rpath, can be set to 1 to make
+  the dynamic loader ignore empty and relative DT_RPATH and DT_RUNPATH
+  entries, which are resolved against the current working directory.
+
+* A new tunable, glibc.rtld.require_relro, makes the dynamic loader refuse
+  to load programs and shared objects without RELRO (partial), or without
+  RELRO and immediate binding (full).
+
+* A new tunable, glibc.rtld.hardened, sets glibc.rtld.require_pie,
+  glibc.rtld.execstack, glibc.rtld.refuse_textrel,
+  glibc.rtld.refuse_rwx_segments, glibc.rtld.bind_now,
+  glibc.rtld.ignore_relative_rpath, and glibc.rtld.require_relro to their
+  hardened values, where the ABI supports it.  The individual tunables can
+  still be set explicitly.  The set of tunables it covers may change in
+  future releases.
+
 Deprecated and removed features, and other changes affecting compatibility:
 
 * The posix_spawn_file_actions_addchdir and posix_spawn_file_actions_addfchdir
@@ -138,6 +170,21 @@ Changes to build and runtime requirements:
   configured with --enable-kernel=5.1.0 or later.  Such a build can run
   on Linux kernels built without CONFIG_COMPAT_32BIT_TIME.  With an older
   minimum kernel version, the 32-bit time system calls are still used.
+
+* The --enable-bind-now configure option is now the default, so the
+  installed shared objects and programs are linked with -z now and their
+  global offset table is read-only after relocation.  Use
+  --disable-bind-now to restore lazy binding.
+
+* The GNU C Library is now built with -fstack-protector-strong by default
+  if the compiler supports it, as if configured with
+  --enable-stack-protector=strong.  Use --disable-stack-protector to build
+  without stack protection.
+
+* The GNU C Library is now built with _FORTIFY_SOURCE by default, at the
+  highest level supported by the compiler, as if configured with
+  --enable-fortify-source.  Use --disable-fortify-source to build without
+  fortification.
 
 Security related changes:
 

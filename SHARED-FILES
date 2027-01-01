@@ -507,33 +507,33 @@ arm-optimized-routines:
   sysdeps/aarch64/fpu/sve/erfcf.c
   # math/aarch64/sve/la/erff.c, revision 1aad38d
   sysdeps/aarch64/fpu/sve/erff.c
-  # math/aarch64/sve/la/exp.c, revision d664b69
+  # math/aarch64/sve/la/exp.c, revision 22bc70e
   sysdeps/aarch64/fpu/sve/exp.c
-  # math/aarch64/sve/la/exp10.c, revision d664b69
+  # math/aarch64/sve/la/exp10.c, revision 22bc70e
   sysdeps/aarch64/fpu/sve/exp10.c
-  # math/aarch64/sve/la/exp10f.c, revision d664b69
+  # math/aarch64/sve/la/exp10f.c, revision ef813dd
   sysdeps/aarch64/fpu/sve/exp10f.c
   # math/aarch64/sve/la/exp10m1.c, revision d664b69
   sysdeps/aarch64/fpu/sve/exp10m1.c
   # math/aarch64/sve/la/exp10m1f.c, revision d664b69
   sysdeps/aarch64/fpu/sve/exp10m1f.c
-  # math/aarch64/sve/la/exp2.c, revision d664b69
+  # math/aarch64/sve/la/exp2.c, revision 22bc70e
   sysdeps/aarch64/fpu/sve/exp2.c
-  # math/aarch64/sve/la/exp2f.c, revision d664b69
+  # math/aarch64/sve/la/exp2f.c, revision 5e51e52
   sysdeps/aarch64/fpu/sve/exp2f.c
   # math/aarch64/sve/la/exp2m1.c, revision d664b69
   sysdeps/aarch64/fpu/sve/exp2m1.c
   # math/aarch64/sve/la/exp2m1f.c, revision d664b69
   sysdeps/aarch64/fpu/sve/exp2m1f.c
-  # math/aarch64/sve/la/expf.c, revision 47044a5
+  # math/aarch64/sve/la/expf.c, revision 22bc70e
   sysdeps/aarch64/fpu/sve/expf.c
   # math/aarch64/sve/la/expm1.c, revision d664b69
   sysdeps/aarch64/fpu/sve/expm1.c
   # math/aarch64/sve/la/expm1f.c, revision d664b69
   sysdeps/aarch64/fpu/sve/expm1f.c
-  # math/aarch64/sve/la/hypot.c, revision 74d699d
+  # math/aarch64/sve/la/hypot.c, revision bf55a9a
   sysdeps/aarch64/fpu/sve/hypot.c
-  # math/aarch64/sve/la/hypotf.c, revision 74d699d
+  # math/aarch64/sve/la/hypotf.c, revision bf55a9a
   sysdeps/aarch64/fpu/sve/hypotf.c
   # math/aarch64/sve/la/log.c, revision 91b052e
   sysdeps/aarch64/fpu/sve/log.c
@@ -545,7 +545,7 @@ arm-optimized-routines:
   sysdeps/aarch64/fpu/sve/log10p1.c
   # math/aarch64/sve/la/log10p1f.c, revision 8124d30
   sysdeps/aarch64/fpu/sve/log10p1f.c
-  # math/aarch64/sve/la/log1p.c, revision 1aad38d
+  # math/aarch64/sve/la/log1p.c, revision 6a04a05
   sysdeps/aarch64/fpu/sve/log1p.c
   # math/aarch64/sve/la/log1pf.c, revision 5e51e52
   sysdeps/aarch64/fpu/sve/log1pf.c
@@ -679,9 +679,9 @@ arm-optimized-routines:
   sysdeps/aarch64/fpu/advsimd/cosh.c
   # math/aarch64/advsimd/la/coshf.c, revision 45237ba
   sysdeps/aarch64/fpu/advsimd/coshf.c
-  # math/aarch64/advsimd/la/cospi.c, revision 1aad38d
+  # math/aarch64/advsimd/la/cospi.c, revision 398233e
   sysdeps/aarch64/fpu/advsimd/cospi.c
-  # math/aarch64/advsimd/la/cospif.c, revision 1aad38d
+  # math/aarch64/advsimd/la/cospif.c, revision 398233e
   sysdeps/aarch64/fpu/advsimd/cospif.c
   # math/aarch64/advsimd/la/erf.c, revision 1aad38d
   sysdeps/aarch64/fpu/advsimd/erf.c
@@ -715,9 +715,9 @@ arm-optimized-routines:
   sysdeps/aarch64/fpu/advsimd/expm1.c
   # math/aarch64/advsimd/la/expm1f.c, revision a5092e8
   sysdeps/aarch64/fpu/advsimd/expm1f.c
-  # math/aarch64/advsimd/la/hypot.c, revision 09f8d05
+  # math/aarch64/advsimd/la/hypot.c, revision bf55a9a
   sysdeps/aarch64/fpu/advsimd/hypot.c
-  # math/aarch64/advsimd/la/hypotf.c, revision 99dff4f
+  # math/aarch64/advsimd/la/hypotf.c, revision bf55a9a
   sysdeps/aarch64/fpu/advsimd/hypotf.c
   # math/aarch64/advsimd/la/log.c, revision 0345857
   sysdeps/aarch64/fpu/advsimd/log.c
@@ -775,7 +775,7 @@ arm-optimized-routines:
   sysdeps/aarch64/fpu/advsimd/sinpif.c
   # math/aarch64/advsimd/la/tan.c, revision 5ae4cb7
   sysdeps/aarch64/fpu/advsimd/tan.c
-  # math/aarch64/advsimd/la/tanf.c, revision 1aad38d
+  # math/aarch64/advsimd/la/tanf.c, revision 52a710f
   sysdeps/aarch64/fpu/advsimd/tanf.c
   # math/aarch64/advsimd/la/tanh.c, revision 447bbaa
   sysdeps/aarch64/fpu/advsimd/tanh.c
@@ -819,9 +819,9 @@ arm-optimized-routines:
   sysdeps/aarch64/fpu/advsimd/v_trigf_fallback.h
   # String routines
   # string/aarch64/__mtag_tag_region.S, revision 41e5ae5
-  sysdeps/aarch64/__mtag_tag_region.S
+  sysdeps/aarch64/__mte_tag_region.S
   # string/aarch64/__mtag_tag_zero_region.S, revision 41e5ae5
-  sysdeps/aarch64/__mtag_tag_zero_region.S
+  sysdeps/aarch64/__mte_tag_region_zero.S
   # string/aarch64/memchr-mte.S, revision 41e5ae5
   sysdeps/aarch64/memchr.S
   # string/aarch64/memchr-sve2.S, revision 5e20a93
@@ -844,7 +844,7 @@ arm-optimized-routines:
   sysdeps/aarch64/multiarch/memset_mops.S
   # string/aarch64/memset-sve.S, revision a357a59
   sysdeps/aarch64/multiarch/memset_sve_zva64.S
-  # string/aarch64/memset.S, revision 098df8c
+  # string/aarch64/memset.S, revision 8965468
   sysdeps/aarch64/memset.S
   # string/aarch64/stpcpy.S, revision 189dfef
   sysdeps/aarch64/stpcpy.S

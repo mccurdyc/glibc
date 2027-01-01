@@ -241,24 +241,25 @@ if test "x$hidden" = xno; then
 fi
 
 AC_ARG_ENABLE([bind-now],
-	      AS_HELP_STRING([--enable-bind-now],
-			     [disable lazy relocations in DSOs]),
+	      AS_HELP_STRING([--disable-bind-now],
+			     [use lazy relocations in DSOs @<:@default=no@:>@]),
 	      [bindnow=$enableval],
-	      [bindnow=no])
+	      [bindnow=yes])
 AC_SUBST(bindnow)
 if test "x$bindnow" = xyes; then
   AC_DEFINE(BIND_NOW)
 fi
 
 dnl Build glibc with -fstack-protector, -fstack-protector-all, or
-dnl -fstack-protector-strong.
+dnl -fstack-protector-strong.  The default, set once the compiler is
+dnl checked, is -fstack-protector-strong if it is supported.
 AC_ARG_ENABLE([stack-protector],
 	      AS_HELP_STRING([--enable-stack-protector=@<:@yes|no|all|strong@:>@],
-			     [Use -fstack-protector[-all|-strong] to detect glibc buffer overflows]),
+			     [Use -fstack-protector[-all|-strong] to detect glibc buffer overflows @<:@default=strong if supported@:>@]),
 	      [enable_stack_protector=$enableval],
-	      [enable_stack_protector=no])
+	      [enable_stack_protector=])
 case "$enable_stack_protector" in
-all|yes|no|strong) ;;
+all|yes|no|strong|"") ;;
 *) AC_MSG_ERROR([Not a valid argument for --enable-stack-protector: "$enable_stack_protector"]);;
 esac
 
@@ -391,12 +392,13 @@ AC_ARG_ENABLE([scv],
 
 AS_IF([[test "$use_scv" != "no"]],[AC_DEFINE(USE_PPC_SCV)])
 
-dnl Build glibc with _FORTIFY_SOURCE
+dnl Build glibc with _FORTIFY_SOURCE, by default at the highest level
+dnl supported by the compiler.
 AC_ARG_ENABLE(fortify-source,
               AS_HELP_STRING([--enable-fortify-source@<:@=1|2|3@:>@],
-                             [Use -D_FORTIFY_SOURCE=[1|2|3] to control code hardening, defaults to highest possible value supported by the build compiler.]),
+                             [Use -D_FORTIFY_SOURCE=[1|2|3] to control code hardening, defaults to highest possible value supported by the build compiler. @<:@default=yes@:>@]),
               [enable_fortify_source=$enableval],
-              [enable_fortify_source=no])
+              [enable_fortify_source=yes])
 case "$enable_fortify_source" in
 1|2|3|no|yes) ;;
 *) AC_MSG_ERROR([Not a valid argument for --enable-fortify-source: "$enable_fortify_source"]);;
@@ -683,6 +685,13 @@ if test "$libc_cv_test_ssp" = yes; then
   AC_DEFINE(HAVE_TEST_CC_NO_STACK_PROTECTOR)
 fi
 
+if test -z "$enable_stack_protector"; then
+  if test "$libc_cv_ssp_strong" = yes; then
+    enable_stack_protector=strong
+  else
+    enable_stack_protector=no
+  fi
+fi
 
 if test "$enable_stack_protector" = yes && test "$libc_cv_ssp" = yes; then
   stack_protector="-fstack-protector"
@@ -800,6 +809,24 @@ if test $libc_cv_ld_gnu_indirect_function = yes; then
 fi
 rm -f conftest*])
 AC_SUBST(libc_cv_textrel_ifunc)
+
+# Check if the test compiler and linker can create a shared object with a
+# text relocation.
+AC_CACHE_CHECK([whether the test linker supports text relocations],
+	       libc_cv_test_textrel, [dnl
+cat > conftest.c <<EOF
+static const __UINTPTR_TYPE__ address __attribute__ ((used, section (".text")))
+  = (__UINTPTR_TYPE__) &address;
+EOF
+libc_cv_test_textrel=no
+if AC_TRY_COMMAND([${TEST_CC-cc} $CFLAGS $CPPFLAGS $LDFLAGS $no_ssp
+		  -nostdlib -nostartfiles -fPIC -shared -Wl,-z,notext
+		  -o conftest.so conftest.c]) \
+   && LC_ALL=C $READELF -dW conftest.so | grep -q TEXTREL; then
+  libc_cv_test_textrel=yes
+fi
+rm -f conftest*])
+AC_SUBST(libc_cv_test_textrel)
 
 # Check if CC supports attribute retain as it is used in attribute_used_retain macro.
 AC_CACHE_CHECK([for GNU attribute retain support],
@@ -1294,6 +1321,12 @@ AC_SUBST(ASFLAGS_config)
 LIBC_TEST_LINKER_FEATURE([--no-error-execstack], [-Wl,--no-error-execstack],
 		    [libc_cv_test_no_error_execstack=yes], [libc_cv_test_no_error_execstack=no])
 AC_SUBST(libc_cv_test_no_error_execstack)
+
+LIBC_TEST_LINKER_FEATURE([--no-error-rwx-segments],
+		    [-Wl,--no-error-rwx-segments],
+		    [libc_cv_test_no_error_rwx_segments=yes],
+		    [libc_cv_test_no_error_rwx_segments=no])
+AC_SUBST(libc_cv_test_no_error_rwx_segments)
 
 LIBC_LINKER_FEATURE([-z execstack], [-Wl,-z,execstack],
 		    [libc_cv_z_execstack=yes], [libc_cv_z_execstack=no])

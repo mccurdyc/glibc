@@ -1265,6 +1265,68 @@ rtld_setup_main_map (struct link_map *main_map)
   return has_interp;
 }
 
+/* Return true if the main program MAIN_MAP is a PIE executable (ET_DYN).  The
+   kernel does not report the ELF type of the program, but an ET_EXEC object
+   is always loaded at its link-time address.  */
+static bool
+rtld_main_map_is_pie (const struct link_map *main_map)
+{
+  if (main_map->l_addr != 0)
+    return true;
+
+  /* A PIE loaded at its link-time address can only be told apart by its ELF
+     header, which is mapped by the PT_LOAD segment at file offset 0.  If
+     there is no such segment, or it is not readable (execute-only), treat
+     the program as position-dependent, since it is loaded at its link-time
+     address anyway.  */
+  for (const ElfW(Phdr) *ph = main_map->l_phdr;
+       ph < &main_map->l_phdr[main_map->l_phnum]; ++ph)
+    if (ph->p_type == PT_LOAD && ph->p_offset == 0
+	&& ph->p_filesz >= sizeof (ElfW(Ehdr))
+	&& (ph->p_flags & PF_R) != 0)
+      {
+	const ElfW(Ehdr) *ehdr = (const ElfW(Ehdr) *) ph->p_vaddr;
+	return memcmp (ehdr->e_ident, ELFMAG, SELFMAG) == 0
+	       && ehdr->e_type == ET_DYN;
+      }
+
+  return false;
+}
+
+static void
+rtld_check_main_map (const struct link_map *main_map)
+{
+  if (TUNABLE_GET (glibc, rtld, require_pie, int32_t, NULL) != 0
+      && !rtld_main_map_is_pie (main_map))
+    _dl_fatal_printf ("Fatal glibc error: non-PIE executable is not allowed"
+		      " [glibc.rtld.require_pie=1]\n");
+
+  if (__glibc_unlikely (main_map->l_info[DT_TEXTREL] != NULL)
+      && TUNABLE_GET (glibc, rtld, refuse_textrel, int32_t, NULL) != 0)
+    _dl_fatal_printf ("Fatal glibc error: text relocations (TEXTRELs) are not"
+		      " allowed [glibc.rtld.refuse_textrel=1]\n");
+
+  if (TUNABLE_GET (glibc, rtld, refuse_rwx_segments, int32_t, NULL) != 0)
+    for (const ElfW(Phdr) *ph = main_map->l_phdr;
+	 ph < &main_map->l_phdr[main_map->l_phnum]; ++ph)
+      if (ph->p_type == PT_LOAD
+	  && (ph->p_flags & (PF_W | PF_X)) == (PF_W | PF_X))
+	_dl_fatal_printf ("Fatal glibc error: writable and executable segments"
+			  " are not allowed"
+			  " [glibc.rtld.refuse_rwx_segments=1]\n");
+
+  TUNABLE_ENUM_TYPE (glibc, rtld, require_relro) relro
+    = TUNABLE_GET (glibc, rtld, require_relro, int32_t, NULL);
+  if (relro != TUNABLE_ENUM (glibc, rtld, require_relro, none)
+      && main_map->l_relro_size == 0)
+    _dl_fatal_printf ("Fatal glibc error: RELRO is required"
+		      " [glibc.rtld.require_relro]\n");
+  if (relro == TUNABLE_ENUM (glibc, rtld, require_relro, full)
+      && main_map->l_info[DT_BIND_NOW] == NULL)
+    _dl_fatal_printf ("Fatal glibc error: full RELRO is required"
+		      " [glibc.rtld.require_relro=full]\n");
+}
+
 /* Set up the program header information for the dynamic linker
    itself.  It can be accessed via _r_debug and dl_iterate_phdr
    callbacks, and it is used by _dl_find_object.  */
@@ -1396,6 +1458,23 @@ dl_main (const ElfW(Phdr) *phdr,
 
   /* Process the environment variable which control the behaviour.  */
   skip_env = process_envvars (&state);
+
+  /* The tunable has the same effect as LD_BIND_NOW, but it also applies
+     to AT_SECURE processes, for which process_envvars ignores the
+     environment variable.  It is applied after process_envvars, because
+     process_envvars_secure exits if lazy binding is already disabled.  */
+  if (TUNABLE_GET (glibc, rtld, bind_now, int32_t, NULL) != 0)
+    {
+      GLRO(dl_lazy) = 0;
+      /* Profiling requires lazy binding, so LD_PROFILE would override the
+	 tunable.  */
+      if (GLRO(dl_profile) != NULL)
+	{
+	  _dl_error_printf ("\
+warning: LD_PROFILE ignored because glibc.rtld.bind_now is set\n");
+	  GLRO(dl_profile) = NULL;
+	}
+    }
 
 #ifndef HAVE_INLINED_SYSCALLS
   /* Set up a flag which tells we are just starting.  */
@@ -1790,8 +1869,6 @@ dl_main (const ElfW(Phdr) *phdr,
 
   bool has_interp = rtld_setup_main_map (main_map);
 
-  _dl_handle_execstack_tunable ();
-
   /* Every string tunable has been consumed by now (init_cpu_features runs
      from DL_PLATFORM_INIT, before dl_main).  It precedes any code outside
      the dynamic loader (the audit modules and IFUNC resolvers), and
@@ -1845,6 +1922,11 @@ dl_main (const ElfW(Phdr) *phdr,
 
       _exit (has_interp ? 0 : 2);
     }
+
+  /* These are done after --verify, which only checks that the program is a
+     dynamic executable.  */
+  _dl_handle_execstack_tunable ();
+  rtld_check_main_map (main_map);
 
   struct link_map **first_preload = &_dl_rtld_map.l_next;
   /* Set up the data structures for the system-supplied DSO early,
@@ -1989,6 +2071,11 @@ dl_main (const ElfW(Phdr) *phdr,
 	      do
 		*comment = ' ';
 	      while (--rest > 0 && *++comment != '\n');
+	      if (rest > 0)
+		{
+		  runp = comment + 1;
+		  --rest;
+		}
 	    }
 
 	  /* We have one problematic case: if we have a name at the end of

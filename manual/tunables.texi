@@ -155,6 +155,13 @@ specified: it applies only to processes that are not AT_SECURE.  Use
 @code{anysecure} or @code{onlysecure} to affect AT_SECURE (setuid,
 setgid, or capability-elevated) processes.
 
+@file{ldconfig} prints a warning for a tunable that it does not
+recognize, and for a value that the tunable does not accept, such as a
+number outside its range or a name that is not one of its values.  The
+dynamic loader ignores such a value, but a nonoverridable entry with it
+still prevents the @code{GLIBC_TUNABLES} environment variable from
+changing the tunable.
+
 The @code{GLIBC_TUNABLES} environment variable is ignored entirely for
 AT_SECURE processes, so the system-wide file is the only way to set a
 tunable for such a process.  A tunable applied this way is not subject to
@@ -474,6 +481,163 @@ of hardware capabilities and kernel configuration.
 main program does not require an executable stack at loading time.  This
 can be worked around by setting the tunable to @code{2}, where the stack is
 always executable.
+@end deftp
+
+@deftp Tunable glibc.rtld.require_pie
+The @code{glibc.rtld.require_pie} tunable can be used to require that the
+main program is a position-independent executable (PIE).  Setting the value
+to @code{1} makes the dynamic loader refuse to start a position-dependent
+(@code{ET_EXEC}) executable with an error message, both when the executable
+is loaded by the kernel and when it is started by invoking the dynamic loader
+directly.
+
+The check is based on the ELF type of the program, not on the address it
+was loaded at.  A position-independent executable is still loaded at a
+fixed address if address space layout randomization is disabled (for
+instance with the @code{kernel.randomize_va_space} sysctl set to @code{0}
+or with @command{setarch -R} on Linux, where the kernel ignores the latter for
+set-user-ID and set-group-ID programs).
+
+The check is done by the dynamic loader, so it does not apply to
+statically linked programs (static programs do not read
+@file{/etc/tunables.conf}).
+
+The default value of this tunable is @code{0}, which allows
+position-dependent executables.
+@end deftp
+
+@deftp Tunable glibc.rtld.refuse_textrel
+Objects with text relocations (@code{DT_TEXTREL}) require the dynamic
+loader to make their read-only segments, which usually include code,
+writable while they are relocated.  Setting the
+@code{glibc.rtld.refuse_textrel} tunable to @code{1} makes the dynamic
+loader refuse to load such objects: the main program fails to start, and
+@code{dlopen} of such a shared object fails.
+
+The default value of this tunable is @code{0}, which allows text
+relocations.
+@end deftp
+
+@deftp Tunable glibc.rtld.refuse_rwx_segments
+Setting the @code{glibc.rtld.refuse_rwx_segments} tunable to @code{1}
+makes the dynamic loader refuse to load programs and shared objects with a
+loadable segment (@code{PT_LOAD}) that is both writable and executable.
+The main program fails to start, and @code{dlopen} of such a shared
+object fails.
+
+Some ABIs, such as HPPA and SPARC, place the procedure linkage table in a
+writable and executable segment, so this setting prevents every
+dynamically linked program from running on them.
+
+The default value of this tunable is @code{0}, which allows writable and
+executable segments.
+@end deftp
+
+@deftp Tunable glibc.rtld.bind_now
+Setting the @code{glibc.rtld.bind_now} tunable to @code{1} has almost the
+same effect as setting the @env{LD_BIND_NOW} environment variable.  The
+lazy binding trampoline is then not installed, and unresolved symbols are
+reported at load time.  Unlike @env{LD_BIND_NOW}, which is ignored for
+@code{AT_SECURE} processes, the tunable can be applied to them through
+@file{/etc/tunables.conf} (@pxref{System-wide Tunables}).
+
+Profiling with @env{LD_PROFILE} requires lazy binding, so the dynamic
+loader ignores @env{LD_PROFILE} when the tunable is set.
+
+The default value of this tunable is @code{0}, which enables lazy
+binding unless the object was linked with @option{-z now}.
+@end deftp
+
+@deftp Tunable glibc.rtld.ignore_relative_rpath
+The @code{DT_RPATH} and @code{DT_RUNPATH} search paths of a program or
+shared object may contain empty entries, or relative directories after
+the expansion of dynamic string tokens such as @code{$ORIGIN}.  The
+dynamic loader resolves these against the current working directory of
+the process, so shared objects can be loaded from a directory under the
+control of whoever starts the program.  Setting the
+@code{glibc.rtld.ignore_relative_rpath} tunable to @code{1} makes the
+dynamic loader ignore such entries.  The @env{LD_LIBRARY_PATH}
+environment variable is not affected.
+
+The default value of this tunable is @code{0}, which uses empty and
+relative entries.
+@end deftp
+
+@deftp Tunable glibc.rtld.require_relro
+Setting the @code{glibc.rtld.require_relro} tunable to @code{partial}
+makes the dynamic loader refuse to load programs and shared objects
+without a @code{PT_GNU_RELRO} segment, and setting it to @code{full} also
+refuses those that are not linked for immediate binding (with the
+@code{DF_BIND_NOW} or @code{DF_1_NOW} flags).  The main program fails to
+start, and @code{dlopen} of such a shared object fails.  Note that
+@theglibc{} does not build its own shared objects for immediate binding
+when configured with @option{--disable-bind-now}, and the value
+@code{full} then prevents every dynamically linked program from running.
+
+Other shared objects must be linked for immediate binding as well, and
+the compiler runtime libraries often are not.  With @code{full},
+@code{pthread_exit} and @code{pthread_cancel} then abort the process
+because they cannot load @file{libgcc_s.so.1}, and C++ programs that use
+@file{libstdc++.so.6} fail to start.
+
+The default value of this tunable is @code{none}, which does not require
+RELRO.  Other values, including numbers, are ignored, with a warning if
+they are set through the environment.
+@end deftp
+
+@deftp Tunable glibc.rtld.hardened
+Setting the @code{glibc.rtld.hardened} tunable to @code{1} sets the
+following tunables, unless they are set explicitly:
+
+@example
+glibc.rtld.require_pie=1
+glibc.rtld.execstack=0
+glibc.rtld.refuse_textrel=1
+glibc.rtld.refuse_rwx_segments=1
+glibc.rtld.bind_now=1
+glibc.rtld.ignore_relative_rpath=1
+glibc.rtld.require_relro=partial
+@end example
+
+The tunables that @code{glibc.rtld.hardened} sets, and their values, may
+change in future versions of @theglibc{}, for instance when new hardening
+tunables are added, so a program that starts with it in one version may be
+rejected by a later one.  To keep a fixed configuration, set the individual
+tunables instead.
+
+@code{glibc.rtld.refuse_rwx_segments} is not set on ABIs that place the
+procedure linkage table in a writable and executable segment (HPPA and
+SPARC), and @code{glibc.rtld.execstack} is not set if @theglibc{} itself
+requires an executable stack (MIPS, when built for kernels older than 4.8).
+
+The explicit value of an individual tunable takes precedence.  If
+@code{glibc.rtld.hardened} is nonoverridable in @file{/etc/tunables.conf}
+(@pxref{System-wide Tunables}), the tunables it sets are nonoverridable
+too, so exceptions can only be made in @file{/etc/tunables.conf} itself,
+for instance with a filter:
+
+@example
+-*glibc.rtld.hardened=1
+[proc:/opt/legacy/bin/program]
+*glibc.rtld.require_pie=0
+@end example
+
+@code{glibc.rtld.require_relro} is set to @code{partial} rather than
+@code{full}, because @code{full} also rejects the shared objects that
+@theglibc{} does not build unless they are linked for immediate binding,
+and the compiler runtime libraries often are not.  For instance,
+@code{pthread_exit} and @code{pthread_cancel} abort the process if they
+cannot load @file{libgcc_s.so.1}, and C++ programs fail to start.  If
+every shared object is linked for immediate binding, @code{full} can be
+set explicitly:
+
+@example
+-*glibc.rtld.hardened=1
+-*glibc.rtld.require_relro=full
+@end example
+
+The default value of this tunable is @code{0}, which does not set any of
+the tunables above.
 @end deftp
 
 @node POSIX Thread Tunables

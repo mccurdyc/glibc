@@ -605,9 +605,11 @@ tests-container += \
   tst-ldconfig-cache \
   tst-origin-secure \
   tst-pldd \
+  tst-preload-comments \
   tst-preload-pthread-libc \
   tst-ptrguard-static-dlopen \
   tst-rootdir \
+  tst-tunconf-values \
   tst-tunconf1 \
   # tests-container
 
@@ -638,6 +640,7 @@ ifeq (yes,$(run-built-tests))
 tests-execstack-special-yes = \
   $(objpfx)tst-execstack-needed-noexecstack.out \
   $(objpfx)tst-execstack-prog-noexecstack.out \
+  $(objpfx)tst-execstack-prog-rtld.out \
   $(objpfx)tst-execstack-prog-static-noexecstack.out \
   # tests-execstack-special-yes
 endif # $(run-built-tests)
@@ -658,6 +661,121 @@ tests-special += \
   $(objpfx)tst-audit16-cmp.out \
   # tests-special
 endif
+endif
+tests += \
+  tst-rtld-require-pie-nopie \
+  # tests
+ifeq ($(have-fpie),yes)
+tests += \
+  tst-rtld-require-pie \
+  # tests
+tests-pie += \
+  tst-rtld-require-pie \
+  # tests-pie
+endif
+ifeq ($(run-built-tests),yes)
+tests-special += \
+  $(objpfx)tst-rtld-hardening-ldd.out \
+  $(objpfx)tst-rtld-require-pie-nopie-deny.out \
+  # tests-special
+endif
+ifeq (yes,$(have-test-textrel))
+tests += \
+  tst-rtld-textrel \
+  tst-rtld-textrel-default \
+  tst-rtld-textrel-needed \
+  tst-rtld-textrel-preload \
+  tst-rtld-textrel-preload-default \
+  # tests
+ifeq ($(run-built-tests),yes)
+tests-special += \
+  $(objpfx)tst-rtld-textrel-needed-deny.out \
+  # tests-special
+endif
+modules-names += \
+  tst-rtld-textrel-mod \
+  # modules-names
+endif
+ifeq ($(run-built-tests),yes)
+tests-special += \
+  $(objpfx)tst-rtld-bind-now-needed-deny.out \
+  # tests-special
+endif
+tests += \
+  tst-rtld-bind-now \
+  tst-rtld-bind-now-default \
+  tst-rtld-bind-now-needed \
+  tst-rtld-bind-now-profile \
+  tst-rtld-relative-rpath \
+  tst-rtld-relative-rpath-default \
+  tst-rtld-relative-rpath-needed \
+  tst-rtld-relro-lazy \
+  tst-rtld-relro-needed \
+  tst-rtld-relro-norelro \
+  tst-rtld-relro-preload \
+  tst-rtld-relro-preload-default \
+  tst-rtld-wx-segments \
+  tst-rtld-wx-segments-needed \
+  # tests
+tests-internal += \
+  tst-rtld-relro \
+  tst-rtld-relro-default \
+  tst-rtld-relro-full \
+  # tests-internal
+tst-rtld-relative-rpath-needed-helpers = \
+  tst-rtld-relative-rpath-needed-rpath \
+  tst-rtld-relative-rpath-needed-runpath \
+  # tst-rtld-relative-rpath-needed-helpers
+test-srcs += $(tst-rtld-relative-rpath-needed-helpers)
+modules-names += \
+  tst-rtld-bind-now-mod \
+  tst-rtld-relative-rpath-lib \
+  tst-rtld-relative-rpath-mod \
+  tst-rtld-relro-mod-lazy \
+  tst-rtld-relro-mod-norelro \
+  tst-rtld-relro-mod-now \
+  tst-rtld-wx-segments-mod \
+  # modules-names
+ifeq ($(run-built-tests),yes)
+tests-special += \
+  $(objpfx)tst-rtld-relro-lazy-deny.out \
+  $(objpfx)tst-rtld-relro-needed-deny.out \
+  $(objpfx)tst-rtld-relro-norelro-deny.out \
+  # tests-special
+endif
+ifeq ($(have-fpie),yes)
+tests-container += \
+  tst-rtld-hardening-conf \
+  # tests-container
+tst-rtld-hardening-conf-helpers = \
+  tst-rtld-hardening-conf-helper \
+  tst-rtld-hardening-conf-helper-norelro \
+  tst-rtld-hardening-conf-helper-wx \
+  # tst-rtld-hardening-conf-helpers
+ifeq (yes,$(have-test-textrel))
+tst-rtld-hardening-conf-helpers += \
+  tst-rtld-hardening-conf-helper-textrel \
+  # tst-rtld-hardening-conf-helpers
+endif
+ifeq (yes,$(have-z-execstack))
+tst-rtld-hardening-conf-helpers += \
+  tst-rtld-hardening-conf-helper-execstack \
+  # tst-rtld-hardening-conf-helpers
+endif
+test-srcs += $(tst-rtld-hardening-conf-helpers)
+tests-pie += tst-rtld-relative-rpath-needed-runpath
+tests-pie += $(tst-rtld-hardening-conf-helpers)
+# glibc.rtld.hardened sets glibc.rtld.require_pie.
+tests-internal += \
+  tst-tunables-hardened \
+  tst-tunables-hardened-invalid \
+  tst-tunables-hardened-override \
+  # tests-internal
+tests-pie += \
+  tst-tunables-hardened \
+  tst-tunables-hardened-invalid \
+  tst-tunables-hardened-override \
+  # tests-pie
 endif
 ifeq ($(have-dt-relr),yes)
 tests += \
@@ -2240,21 +2358,22 @@ LDFLAGS-tst-execstack-prog-static += -Wl,--no-error-execstack
 endif
 CFLAGS-tst-execstack-prog-static.c += -Wno-trampolines
 
-ifeq (yes,$(build-hardcoded-path-in-tests))
-tst-execstack-prog-noexecstack-msg = "Fatal glibc error: executable stack is not allowed$$"
-else
-tst-execstack-prog-noexecstack-msg = "error while loading shared libraries:.*cannot enable executable stack as shared object requires:"
-endif
-
 $(objpfx)tst-execstack-prog-noexecstack.out: $(objpfx)tst-execstack-prog
 	$(test-program-cmd-before-env) \
 		$(run-program-env) \
 		GLIBC_TUNABLES=glibc.rtld.execstack=0 \
 		$(test-program-cmd-after-env) $< \
 		> $@ 2>&1; echo "status: $$?" >> $@; \
-	grep -q $(tst-execstack-prog-noexecstack-msg) $@ \
+	grep -q 'Fatal glibc error: executable stack is not allowed$$' $@ \
 	  && grep -q '^status: 127$$' $@; \
 	  $(evaluate-test)
+
+$(objpfx)tst-execstack-prog-rtld.out: $(objpfx)tst-execstack-prog \
+  $(objpfx)ld.so
+	$(test-wrapper-env) $(run-program-env) \
+	  GLIBC_TUNABLES=glibc.rtld.execstack=2 \
+	  $(rtld-prefix) $< > $@ 2>&1; \
+	$(evaluate-test)
 
 $(objpfx)tst-execstack-needed-noexecstack.out: $(objpfx)tst-execstack-needed
 	$(test-program-cmd-before-env) \
@@ -2276,6 +2395,230 @@ $(objpfx)tst-execstack-prog-static-noexecstack.out: $(objpfx)tst-execstack-prog-
 	  && grep -q '^status: 127$$' $@; \
 	  $(evaluate-test)
 endif
+
+CFLAGS-tst-rtld-require-pie.c += $(pie-ccflag)
+tst-rtld-require-pie-TUNABLES = glibc.rtld.require_pie=1
+CFLAGS-tst-rtld-require-pie-nopie.c += $(no-pie-ccflag)
+CRT-tst-rtld-require-pie-nopie := $(csu-objpfx)crt1.o
+tst-rtld-require-pie-nopie-no-pie = yes
+
+$(objpfx)tst-rtld-require-pie-nopie-deny.out: \
+  $(objpfx)tst-rtld-require-pie-nopie
+	$(test-program-cmd-before-env) \
+		$(run-program-env) \
+		GLIBC_TUNABLES=glibc.rtld.require_pie=1 \
+		$(test-program-cmd-after-env) $< \
+		> $@ 2>&1; echo "status: $$?" >> $@; \
+	grep -qxF 'Fatal glibc error: non-PIE executable is not allowed [glibc.rtld.require_pie=1]' $@ \
+	  && grep -q '^status: 127$$' $@; \
+	  $(evaluate-test)
+
+tst-rtld-hardening-ldd-cases = \
+  glibc.rtld.require_pie=1 glibc.rtld.require_pie=1 \
+    $(objpfx)tst-rtld-require-pie-nopie
+$(objpfx)tst-rtld-hardening-ldd.out: tst-rtld-hardening-ldd.sh \
+  $(objpfx)ld.so $(objpfx)tst-rtld-require-pie-nopie
+	$(SHELL) $< '$(rtld-prefix)' '$(test-wrapper-env)' \
+		 '$(run-program-env)' $(tst-rtld-hardening-ldd-cases) > $@; \
+	$(evaluate-test)
+
+ifeq (yes,$(have-test-textrel))
+tst-rtld-hardening-ldd-cases += \
+  glibc.rtld.refuse_textrel=1 glibc.rtld.refuse_textrel=1 \
+    $(objpfx)tst-rtld-textrel-mod.so
+$(objpfx)tst-rtld-hardening-ldd.out: $(objpfx)tst-rtld-textrel-mod.so
+endif
+LDFLAGS-tst-rtld-textrel-mod.so += -Wl,-z,notext
+$(objpfx)tst-rtld-textrel-needed: $(objpfx)tst-rtld-textrel-mod.so
+$(objpfx)tst-rtld-textrel-needed-deny.out: $(objpfx)tst-rtld-textrel-needed
+	$(test-program-cmd-before-env) \
+		$(run-program-env) \
+		GLIBC_TUNABLES=glibc.rtld.refuse_textrel=1 \
+		$(test-program-cmd-after-env) $< \
+		> $@ 2>&1; echo "status: $$?" >> $@; \
+	grep -q ': text relocations (TEXTRELs) are not allowed \[glibc\.rtld\.refuse_textrel=1\]$$' $@ \
+	  && grep -q '^status: 127$$' $@; \
+	  $(evaluate-test)
+$(objpfx)tst-rtld-textrel-preload.out: $(objpfx)tst-rtld-textrel-mod.so
+$(objpfx)tst-rtld-textrel-preload-default.out: \
+  $(objpfx)tst-rtld-textrel-mod.so
+tst-rtld-textrel-preload-ENV = LD_PRELOAD=$(objpfx)tst-rtld-textrel-mod.so
+tst-rtld-textrel-preload-TUNABLES = glibc.rtld.refuse_textrel=1
+tst-rtld-textrel-preload-default-ENV = \
+  LD_PRELOAD=$(objpfx)tst-rtld-textrel-mod.so
+$(objpfx)tst-rtld-textrel.out: $(objpfx)tst-rtld-textrel-mod.so
+$(objpfx)tst-rtld-textrel-default.out: $(objpfx)tst-rtld-textrel-mod.so
+tst-rtld-textrel-TUNABLES = glibc.rtld.refuse_textrel=1
+
+tst-rtld-hardening-ldd-cases += \
+  glibc.rtld.refuse_rwx_segments=1 glibc.rtld.refuse_rwx_segments=1 \
+    $(objpfx)tst-rtld-wx-segments-mod.so
+$(objpfx)tst-rtld-hardening-ldd.out: $(objpfx)tst-rtld-wx-segments-mod.so
+$(objpfx)tst-rtld-wx-segments.out: $(objpfx)tst-rtld-wx-segments-mod.so
+$(objpfx)tst-rtld-wx-segments-needed: $(objpfx)tst-rtld-wx-segments-mod.so
+ifeq ($(have-no-error-rwx-segments),yes)
+LDFLAGS-tst-rtld-wx-segments-mod.so += -Wl,--no-error-rwx-segments
+endif
+
+LDFLAGS-tst-rtld-bind-now-mod.so += -Wl,-z,lazy
+tst-rtld-bind-now-mod.so-no-z-defs = yes
+$(objpfx)tst-rtld-bind-now-needed: $(objpfx)tst-rtld-bind-now-mod.so
+LDFLAGS-tst-rtld-bind-now-needed += -Wl,--allow-shlib-undefined
+$(objpfx)tst-rtld-bind-now-needed-deny.out: $(objpfx)tst-rtld-bind-now-needed
+	$(test-program-cmd-before-env) \
+		$(run-program-env) \
+		GLIBC_TUNABLES=glibc.rtld.bind_now=1 \
+		$(test-program-cmd-after-env) $< \
+		> $@ 2>&1; echo "status: $$?" >> $@; \
+	grep -q 'undefined symbol: tst_rtld_bind_now_undefined' $@ \
+	  && grep -q '^status: 127$$' $@; \
+	  $(evaluate-test)
+$(objpfx)tst-rtld-bind-now.out: $(objpfx)tst-rtld-bind-now-mod.so
+$(objpfx)tst-rtld-bind-now-default.out: $(objpfx)tst-rtld-bind-now-mod.so
+$(objpfx)tst-rtld-bind-now-profile.out: $(objpfx)tst-rtld-bind-now-mod.so
+tst-rtld-bind-now-TUNABLES = glibc.rtld.bind_now=1
+tst-rtld-bind-now-profile-TUNABLES = glibc.rtld.bind_now=1
+tst-rtld-bind-now-profile-ENV = \
+  LD_PROFILE=tst-rtld-bind-now-mod.so LD_PROFILE_OUTPUT=$(objpfx)
+
+CFLAGS-tst-rtld-hardening-conf.c += \
+  -DTEXTREL_SUPPORTED=$(if $(filter yes,$(have-test-textrel)),1,0) \
+  -DEXECSTACK_SUPPORTED=$(if $(filter yes,$(have-z-execstack)),1,0)
+CFLAGS-tst-rtld-hardening-conf-helper.c += $(pie-ccflag)
+CFLAGS-tst-rtld-hardening-conf-helper-execstack.c += $(pie-ccflag)
+CFLAGS-tst-rtld-hardening-conf-helper-textrel.c += $(pie-ccflag)
+CFLAGS-tst-rtld-hardening-conf-helper-wx.c += $(pie-ccflag)
+LDFLAGS-tst-rtld-hardening-conf-helper-execstack += -Wl,-z,execstack
+ifeq ($(have-no-error-execstack),yes)
+LDFLAGS-tst-rtld-hardening-conf-helper-execstack += -Wl,--no-error-execstack
+endif
+ifeq (yes,$(have-z-execstack))
+ifneq ($(selinux-enabled),1)
+tst-rtld-hardening-ldd-cases += \
+  glibc.rtld.execstack=0 'executable stack is not allowed' \
+    $(objpfx)tst-rtld-hardening-conf-helper-execstack
+$(objpfx)tst-rtld-hardening-ldd.out: \
+  $(objpfx)tst-rtld-hardening-conf-helper-execstack
+endif
+endif
+LDFLAGS-tst-rtld-hardening-conf-helper-textrel += -Wl,-z,notext
+ifeq ($(have-no-error-rwx-segments),yes)
+LDFLAGS-tst-rtld-hardening-conf-helper-wx += -Wl,--no-error-rwx-segments
+endif
+$(objpfx)tst-rtld-hardening-conf.out: \
+  $(tst-rtld-hardening-conf-helpers:%=$(objpfx)%) \
+  $(objpfx)tst-rtld-require-pie-nopie \
+  $(objpfx)tst-rtld-bind-now-mod.so \
+  $(objpfx)tst-rtld-wx-segments-mod.so \
+  $(if $(filter yes,$(have-test-textrel)),$(objpfx)tst-rtld-textrel-mod.so)
+
+LDFLAGS-tst-rtld-relative-rpath-mod.so += \
+  -Wl,--enable-new-dtags,-rpath,tst-rtld-relative-rpath-dir::/nonexistent
+# The helpers of tst-rtld-relative-rpath-needed depend on the soname, which
+# is only found through their relative search path entry.
+LDFLAGS-tst-rtld-relative-rpath-lib.so += \
+  -Wl,-soname,libtst-rtld-relative-rpath.so
+LDFLAGS-tst-rtld-relative-rpath-needed-runpath += \
+  -Wl,--enable-new-dtags,-rpath,tst-rtld-relative-rpath-dir
+LDFLAGS-tst-rtld-relative-rpath-needed-rpath += \
+  -Wl,--disable-new-dtags,-rpath,tst-rtld-relative-rpath-dir
+ifeq (yes,$(build-hardcoded-path-in-tests))
+# The build directories are added with -Wl,--disable-new-dtags after the
+# LDFLAGS, which would turn the DT_RUNPATH of these objects into DT_RPATH.
+$(objpfx)tst-rtld-relative-rpath-mod.so: \
+  link-test-modules-rpath-link = $(link-libc-rpath)
+$(objpfx)tst-rtld-relative-rpath-needed-runpath: \
+  link-libc-tests-rpath-link = $(link-libc-rpath)
+endif
+$(objpfx)tst-rtld-relative-rpath-needed-runpath: \
+  $(objpfx)tst-rtld-relative-rpath-lib.so
+$(objpfx)tst-rtld-relative-rpath-needed-rpath: \
+  $(objpfx)tst-rtld-relative-rpath-lib.so
+$(objpfx)tst-rtld-relative-rpath-needed.out: \
+  $(objpfx)tst-rtld-relative-rpath-needed-runpath \
+  $(objpfx)tst-rtld-relative-rpath-needed-rpath
+$(objpfx)tst-rtld-relative-rpath.out: \
+  $(objpfx)tst-rtld-relative-rpath-mod.so $(objpfx)tst-rtld-relative-rpath-lib.so
+$(objpfx)tst-rtld-relative-rpath-default.out: \
+  $(objpfx)tst-rtld-relative-rpath-mod.so $(objpfx)tst-rtld-relative-rpath-lib.so
+tst-rtld-relative-rpath-TUNABLES = glibc.rtld.ignore_relative_rpath=1
+CFLAGS-tst-rtld-relative-rpath-needed-runpath.c += $(pie-ccflag)
+$(objpfx)tst-rtld-hardening-conf.out: \
+  $(objpfx)tst-rtld-relative-rpath-needed-runpath
+
+tst-rtld-hardening-ldd-cases += \
+  glibc.rtld.require_relro=partial glibc.rtld.require_relro \
+    $(objpfx)tst-rtld-relro-norelro \
+  glibc.rtld.require_relro=full glibc.rtld.require_relro=full \
+    $(objpfx)tst-rtld-relro-lazy
+$(objpfx)tst-rtld-hardening-ldd.out: \
+  $(objpfx)tst-rtld-relro-norelro $(objpfx)tst-rtld-relro-lazy
+LDFLAGS-tst-rtld-relro-mod-lazy.so += -Wl,-z,relro,-z,lazy
+LDFLAGS-tst-rtld-relro-mod-norelro.so += -Wl,-z,norelro,-z,lazy
+LDFLAGS-tst-rtld-relro-mod-now.so += -Wl,-z,relro,-z,now
+tst-rtld-relro-modules = \
+  $(patsubst %,$(objpfx)tst-rtld-relro-mod-%.so,lazy norelro now)
+$(objpfx)tst-rtld-relro.out: $(tst-rtld-relro-modules)
+$(objpfx)tst-rtld-relro-default.out: $(tst-rtld-relro-modules)
+$(objpfx)tst-rtld-relro-full.out: $(tst-rtld-relro-modules)
+tst-rtld-relro-TUNABLES = glibc.rtld.require_relro=partial
+$(objpfx)tst-rtld-relro-needed: $(objpfx)tst-rtld-relro-mod-norelro.so
+$(objpfx)tst-rtld-relro-preload.out: $(objpfx)tst-rtld-relro-mod-norelro.so
+$(objpfx)tst-rtld-relro-preload-default.out: \
+  $(objpfx)tst-rtld-relro-mod-norelro.so
+tst-rtld-relro-preload-ENV = LD_PRELOAD=$(objpfx)tst-rtld-relro-mod-norelro.so
+tst-rtld-relro-preload-TUNABLES = glibc.rtld.require_relro=partial
+tst-rtld-relro-preload-default-ENV = \
+  LD_PRELOAD=$(objpfx)tst-rtld-relro-mod-norelro.so
+LDFLAGS-tst-rtld-relro-full += -Wl,-z,now
+LDFLAGS-tst-rtld-relro-lazy += -Wl,-z,lazy
+# $(relro-LDFLAGS) comes after LDFLAGS-*, but before LDLIBS-*.
+LDLIBS-tst-rtld-relro-norelro = -Wl,-z,norelro,-z,lazy
+CFLAGS-tst-rtld-hardening-conf-helper-norelro.c += $(pie-ccflag)
+LDLIBS-tst-rtld-hardening-conf-helper-norelro = -Wl,-z,norelro
+$(objpfx)tst-rtld-hardening-conf.out: $(objpfx)tst-rtld-relro-mod-norelro.so
+
+$(objpfx)tst-rtld-relro-lazy-deny.out: $(objpfx)tst-rtld-relro-lazy
+	$(test-program-cmd-before-env) \
+		$(run-program-env) \
+		GLIBC_TUNABLES=glibc.rtld.require_relro=full \
+		$(test-program-cmd-after-env) $< \
+		> $@ 2>&1; echo "status: $$?" >> $@; \
+	grep -q ': full RELRO is required \[glibc\.rtld\.require_relro=full\]$$' $@ \
+	  && grep -q '^status: 127$$' $@; \
+	  $(evaluate-test)
+
+$(objpfx)tst-rtld-relro-needed-deny.out: $(objpfx)tst-rtld-relro-needed
+	$(test-program-cmd-before-env) \
+		$(run-program-env) \
+		GLIBC_TUNABLES=glibc.rtld.require_relro=partial \
+		$(test-program-cmd-after-env) $< \
+		> $@ 2>&1; echo "status: $$?" >> $@; \
+	grep -q 'tst-rtld-relro-mod-norelro.so: RELRO is required \[glibc\.rtld\.require_relro\]$$' $@ \
+	  && grep -q '^status: 127$$' $@; \
+	  $(evaluate-test)
+
+$(objpfx)tst-rtld-relro-norelro-deny.out: $(objpfx)tst-rtld-relro-norelro
+	$(test-program-cmd-before-env) \
+		$(run-program-env) \
+		GLIBC_TUNABLES=glibc.rtld.require_relro=partial \
+		$(test-program-cmd-after-env) $< \
+		> $@ 2>&1; echo "status: $$?" >> $@; \
+	grep -q ': RELRO is required \[glibc\.rtld\.require_relro\]$$' $@ \
+	  && grep -q '^status: 127$$' $@; \
+	  $(evaluate-test)
+
+CFLAGS-tst-tunables-hardened.c += $(pie-ccflag)
+CFLAGS-tst-tunables-hardened-invalid.c += $(pie-ccflag)
+CFLAGS-tst-tunables-hardened-override.c += $(pie-ccflag)
+tst-tunables-hardened-TUNABLES = glibc.rtld.hardened=1
+# glibc.rtld.require_relro only accepts names.
+tst-tunables-hardened-invalid-TUNABLES = \
+  glibc.rtld.hardened=1 glibc.rtld.refuse_textrel=2 \
+  glibc.rtld.require_relro=0
+tst-tunables-hardened-override-TUNABLES = \
+  glibc.rtld.hardened=1 glibc.rtld.refuse_textrel=0 \
+  glibc.rtld.require_relro=none
 
 LDFLAGS-tst-array2 = -Wl,--no-as-needed
 LDFLAGS-tst-array5 = -Wl,--no-as-needed
@@ -3105,6 +3448,8 @@ $(objpfx)tst-dl-cache-long-path: $(shared-thread-library)
 # Both cache tests reuse the trivial module already built for tst-dl-path-buf.
 $(objpfx)tst-dl-cache-long-path.out: $(objpfx)tst-dl-path-buf-mod.so
 $(objpfx)tst-dl-cache-old-format.out: $(objpfx)tst-dl-path-buf-mod.so
+
+$(objpfx)tst-preload-comments.out: $(objpfx)tst-dl-path-buf-mod.so
 
 LDFLAGS-tst-dst-needed-leaf-mod.so = \
   -Wl,-soname,\$$ORIGIN/\$$ORIGIN/\$$ORIGIN/\$$ORIGIN/\$$ORIGIN/leaf.so

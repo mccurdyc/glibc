@@ -33,6 +33,7 @@
 #include <array_length.h>
 #include <dl-minimal-malloc.h>
 #include <dl-symbol-redir-ifunc.h>
+#include <dl-hardened.h>
 #include <hugepages.h>
 
 #define TUNABLES_INTERNAL 1
@@ -148,6 +149,28 @@ tunable_parse_num (const char *strval, size_t len, tunable_num_t *val)
   return true;
 }
 
+/* Set *VAL to the position of the name STRVAL of length LEN in NAMES, as
+   returned by tunable_value_names.  */
+static bool
+tunable_parse_name (const char *names, const char *strval, size_t len,
+		    tunable_num_t *val)
+{
+  for (tunable_num_t i = 0; *names != '\0'; i++)
+    {
+      size_t j = 0;
+      while (j < len && names[j] == strval[j])
+	j++;
+      if (j == len && names[j] == '\0')
+	{
+	  *val = i;
+	  return true;
+	}
+      while (*names++ != '\0')
+	;
+    }
+  return false;
+}
+
 /* Validate range of the input value and initialize the tunable CUR if it looks
    good.  */
 static bool
@@ -157,7 +180,13 @@ tunable_initialize (tunable_t *cur, const char *strval, size_t len)
 
   if (cur->type.type_code != TUNABLE_TYPE_STRING)
     {
-      if (!tunable_parse_num (strval, len, &val.numval))
+      const char *names = tunable_value_names (cur - tunable_list);
+      if (names != NULL)
+	{
+	  if (!tunable_parse_name (names, strval, len, &val.numval))
+	    return false;
+	}
+      else if (!tunable_parse_num (strval, len, &val.numval))
 	return false;
     }
   else
@@ -316,6 +345,57 @@ parse_tunables (const char *valstring)
     }
 }
 
+/* The tunables set by glibc.rtld.hardened, with their values.  */
+static const struct
+{
+  tunable_id_t id;
+  tunable_num_t value;
+} hardened_tunables[] =
+  {
+    { TUNABLE_ENUM_NAME (glibc, rtld, require_pie), 1 },
+#if !DL_HARDENED_SKIP_EXECSTACK
+    { TUNABLE_ENUM_NAME (glibc, rtld, execstack), 0 },
+#endif
+    { TUNABLE_ENUM_NAME (glibc, rtld, refuse_textrel), 1 },
+#if !DL_HARDENED_SKIP_RWX_SEGMENTS
+    { TUNABLE_ENUM_NAME (glibc, rtld, refuse_rwx_segments), 1 },
+#endif
+    { TUNABLE_ENUM_NAME (glibc, rtld, bind_now), 1 },
+    { TUNABLE_ENUM_NAME (glibc, rtld, ignore_relative_rpath), 1 },
+    { TUNABLE_ENUM_NAME (glibc, rtld, require_relro),
+      TUNABLE_ENUM (glibc, rtld, require_relro, partial) },
+  };
+
+/* If glibc.rtld.hardened is set, set the tunables in HARDENED_TUNABLES that
+   were not set explicitly.  A nonoverridable glibc.rtld.hardened in the
+   system-wide tunables also prevents the environment from changing them,
+   including the ones that were set explicitly.  */
+static void
+tunables_init_hardened (void)
+{
+  const tunable_t *hardened
+    = &tunable_list[TUNABLE_ENUM_NAME (glibc, rtld, hardened)];
+  if (hardened->val.numval == 0)
+    return;
+
+  for (size_t i = 0; i < array_length (hardened_tunables); i++)
+    {
+      tunable_t *cur = &tunable_list[hardened_tunables[i].id];
+      bool locked = cur->locked;
+
+      /* A nonoverridable system-wide setting with an invalid value locks
+	 the tunable without setting it, so unlock it to set the value.  */
+      if (!cur->initialized)
+	{
+	  tunable_val_t val = { .numval = hardened_tunables[i].value };
+	  cur->locked = false;
+	  do_tunable_update_val (cur, &val, NULL, NULL);
+	}
+
+      cur->locked = locked || hardened->locked;
+    }
+}
+
 /* Initialize the tunables list from the environment.  For now we only use the
    ENV_ALIAS to find values.  Later we will also use the tunable names to find
    values.  */
@@ -456,7 +536,13 @@ __tunables_init (char **envp, char **argv)
 	  else
 	    {
 	      tunable_val_t tval;
-	      if (tec->flags & TUNCONF_FLAG_PARSED)
+	      /* ldconfig stores every value as a string, and also as a
+		 number if the string parses as one.  A tunable with named
+		 values only accepts the names, so its value is parsed from
+		 the string here instead, which rejects a number as
+		 GLIBC_TUNABLES does.  */
+	      if ((tec->flags & TUNCONF_FLAG_PARSED)
+		  && tunable_value_names (tid) == NULL)
 		{
 		  tval.numval = tec->parsed_value;
 		  do_tunable_update_val (& tunable_list[tid],
@@ -480,9 +566,14 @@ __tunables_init (char **envp, char **argv)
     }
 #endif /* defined(SHARED) && defined (USE_LDCONFIG) */
 
+  /* The tunables set by a nonoverridable glibc.rtld.hardened must be locked
+     before the environment is parsed.  */
+  if (tunable_list[TUNABLE_ENUM_NAME (glibc, rtld, hardened)].locked)
+    tunables_init_hardened ();
+
   /* Ignore tunables for AT_SECURE programs.  */
   if (__libc_enable_secure)
-    return;
+    goto out;
 
   enum { tunable_num_env_alias = array_length (tunable_env_alias_list) };
   struct tunable_toset_t tunables_env_alias[tunable_num_env_alias] = {};
@@ -519,7 +610,7 @@ __tunables_init (char **envp, char **argv)
   /* Check if glibc.rtld.enable_secure was set and skip over the environment
      variables aliases.  */
   if (__libc_enable_secure)
-    return;
+    goto out;
 
   for (int i = 0; i < tunable_num_env_alias; i++)
     {
@@ -537,6 +628,26 @@ __tunables_init (char **envp, char **argv)
 			       tunables_env_alias[i].len))
 	parse_tunable_print_error (&tunables_env_alias[i]);
     }
+
+ out:
+  tunables_init_hardened ();
+}
+
+/* Print the name of the value VAL of a tunable with the named values NAMES,
+   or VAL itself if it has no name, followed by all the names.  */
+static void
+tunable_print_names (const char *names, tunable_num_t val)
+{
+  const char *name = names;
+  for (tunable_num_t i = 0; i < val && *name != '\0'; i++)
+    name += strlen (name) + 1;
+  if (*name != '\0')
+    _dl_printf ("%s (values:", name);
+  else
+    _dl_printf ("%d (values:", (int) val);
+  for (const char *p = names; *p != '\0'; p += strlen (p) + 1)
+    _dl_printf ("%s %s", p == names ? "" : ",", p);
+  _dl_printf (")\n");
 }
 
 void
@@ -554,10 +665,14 @@ __tunables_print (void)
 	  switch (cur->type.type_code)
 	    {
 	    case TUNABLE_TYPE_INT_32:
-	      _dl_printf ("%d (min: %d, max: %d)\n",
-			  (int) cur->val.numval,
-			  (int) cur->type.min,
-			  (int) cur->type.max);
+	      if (tunable_value_names (i) != NULL)
+		tunable_print_names (tunable_value_names (i),
+				     cur->val.numval);
+	      else
+		_dl_printf ("%d (min: %d, max: %d)\n",
+			    (int) cur->val.numval,
+			    (int) cur->type.min,
+			    (int) cur->type.max);
 	      break;
 	    case TUNABLE_TYPE_UINT_64:
 	      _dl_printf ("0x%lx (min: 0x%lx, max: 0x%lx)\n",

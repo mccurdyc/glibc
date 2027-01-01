@@ -392,11 +392,14 @@ struct r_search_path_struct __rtld_search_dirs attribute_relro;
 static size_t max_dirnamelen;
 
 /* Tokenize RPATH (in place) and populate RESULT with one entry per non-empty
-   directory.  Returns false if a per-entry allocation fails, leaving the
-   caller responsible for signaling any error.  */
+   directory.  If ALLOW_RELATIVE is false, skip the empty and relative
+   entries, which are resolved against the current working directory.  Returns
+   false if a per-entry allocation fails, leaving the caller responsible for
+   signaling any error.  */
 static bool
 fillin_rpath (char *rpath, struct r_search_path_elem **result, const char *sep,
-	      const char *what, const char *where, struct link_map *l)
+	      const char *what, const char *where, struct link_map *l,
+	      bool allow_relative)
 {
   char *cp;
   size_t nelems = 0;
@@ -420,7 +423,7 @@ fillin_rpath (char *rpath, struct r_search_path_elem **result, const char *sep,
 	  /* Compute the length after dynamic string token expansion and
 	     ignore empty paths.  */
 	  len = strlen (cp);
-	  if (len == 0)
+	  if (len == 0 || (!allow_relative && cp[0] != '/'))
 	    {
 	      free (to_free);
 	      continue;
@@ -434,6 +437,8 @@ fillin_rpath (char *rpath, struct r_search_path_elem **result, const char *sep,
 	  if (len > 0 && cp[len - 1] != '/')
 	    cp[len++] = '/';
 	}
+      else if (!allow_relative)
+	continue;
 
       /* See if this directory is already known.  */
       for (dirp = GL(dl_all_dirs); dirp != NULL; dirp = dirp->next)
@@ -583,7 +588,9 @@ decompose_rpath (struct r_search_path_struct *sps,
       _dl_signal_error (ENOMEM, NULL, NULL, errstring);
     }
 
-  if (!fillin_rpath (copy, result, ":", what, where, l))
+  if (!fillin_rpath (copy, result, ":", what, where, l,
+		     TUNABLE_GET (glibc, rtld, ignore_relative_rpath, int32_t,
+				  NULL) == 0))
     {
       free (copy);
       free (result);
@@ -788,7 +795,7 @@ _dl_init_paths (const char *llp, const char *source,
       char *llp_tmp = memcpy (scratch.data, llp, llp_len + 1);
 
       bool ok = fillin_rpath (llp_tmp, __rtld_env_path_list.dirs, ":;",
-			      source, NULL, l);
+			      source, NULL, l, true);
 
       dl_scratch_buffer_free (&scratch);
 
@@ -978,6 +985,16 @@ _dl_map_object_scan_phdrs (struct dl_pt_load_iterator *it,
 	      {
 		*errvalp = 0;
 		return N_("ELF load command address/offset not page-aligned");
+	      }
+	    if (__glibc_unlikely ((ph->p_flags & (PF_W | PF_X))
+				  == (PF_W | PF_X))
+		&& (mode & __RTLD_OPENEXEC) == 0
+		&& TUNABLE_GET (glibc, rtld, refuse_rwx_segments, int32_t,
+				NULL) != 0)
+	      {
+		*errvalp = 0;
+		return N_("writable and executable segments are not allowed"
+			  " [glibc.rtld.refuse_rwx_segments=1]");
 	      }
 	    ElfW(Addr) mapstart = ALIGN_DOWN (ph->p_vaddr, it->pagesize);
 	    ElfW(Addr) mapend = ALIGN_UP (ph->p_vaddr + ph->p_filesz,
@@ -1305,6 +1322,36 @@ _dl_map_object_from_fd (const char *name, const char *origname, int fd,
       goto lose;
     }
 
+  if (__glibc_unlikely (l->l_info[DT_TEXTREL] != NULL)
+      && (mode & __RTLD_OPENEXEC) == 0
+      && TUNABLE_GET (glibc, rtld, refuse_textrel, int32_t, NULL) != 0)
+    {
+      errstring = N_("\
+text relocations (TEXTRELs) are not allowed [glibc.rtld.refuse_textrel=1]");
+      goto lose;
+    }
+
+  /* The GOT entries used by the PLT are only covered by RELRO if the
+     object was linked for immediate binding.  */
+  TUNABLE_ENUM_TYPE (glibc, rtld, require_relro) relro
+    = TUNABLE_GET (glibc, rtld, require_relro, int32_t, NULL);
+  if (__glibc_unlikely (relro
+			!= TUNABLE_ENUM (glibc, rtld, require_relro, none))
+      && (mode & __RTLD_OPENEXEC) == 0
+      && l->l_relro_size == 0)
+    {
+      errstring = N_("RELRO is required [glibc.rtld.require_relro]");
+      goto lose;
+    }
+  if (__glibc_unlikely (relro
+			== TUNABLE_ENUM (glibc, rtld, require_relro, full))
+      && (mode & __RTLD_OPENEXEC) == 0
+      && l->l_info[DT_BIND_NOW] == NULL)
+    {
+      errstring = N_("full RELRO is required [glibc.rtld.require_relro=full]");
+      goto lose;
+    }
+
   if (l->l_phdr == NULL)
     {
       /* The program header is not contained in any of the segments.
@@ -1334,9 +1381,14 @@ _dl_map_object_from_fd (const char *name, const char *origname, int fd,
     {
       /* The stack is presently not executable, but this module
 	 requires that it be executable.  Only tries to change the
-	 stack protection during process startup.  */
-      if ((mode & __RTLD_DLOPEN) == 0
-	  && TUNABLE_GET (glibc, rtld, execstack, int32_t, NULL) == 1)
+	 stack protection during process startup.  A main program that
+	 ld.so loads when run directly (with __RTLD_OPENEXEC) gets an
+	 executable stack as the kernel would give it, and
+	 _dl_handle_execstack_tunable applies glibc.rtld.execstack after
+	 ld.so --verify exits.  */
+      if ((mode & __RTLD_OPENEXEC) != 0
+	  || ((mode & __RTLD_DLOPEN) == 0
+	      && TUNABLE_GET (glibc, rtld, execstack, int32_t, NULL) == 1))
 	errval = _dl_make_stack_executable (stack_endp);
       else
 	errval = EINVAL;

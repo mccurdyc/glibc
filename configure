@@ -642,6 +642,7 @@ libc_cv_has_glob_dat
 libc_cv_fpie
 libc_cv_test_static_pie
 libc_cv_z_execstack
+libc_cv_test_no_error_rwx_segments
 libc_cv_test_no_error_execstack
 ASFLAGS_config
 libc_cv_cc_with_libunwind
@@ -658,6 +659,7 @@ SYSINCLUDES
 sysnames
 submachine
 multi_arch
+libc_cv_test_textrel
 libc_cv_textrel_ifunc
 no_stack_protector
 stack_protector
@@ -1456,10 +1458,10 @@ Optional Features:
                           hardcode newly built glibc path in tests
                           [default=no]
   --disable-hidden-plt    do not hide internal function calls to avoid PLT
-  --enable-bind-now       disable lazy relocations in DSOs
+  --disable-bind-now      use lazy relocations in DSOs [default=no]
   --enable-stack-protector=[yes|no|all|strong]
                           Use -fstack-protector[-all|-strong] to detect glibc
-                          buffer overflows
+                          buffer overflows [default=strong if supported]
   --disable-force-install don't force installation of files from this package,
                           even if they are older than the installed files
   --enable-maintainer-mode
@@ -1483,7 +1485,7 @@ Optional Features:
   --enable-fortify-source[=1|2|3]
                           Use -D_FORTIFY_SOURCE=[1|2|3] to control code
                           hardening, defaults to highest possible value
-                          supported by the build compiler.
+                          supported by the build compiler. [default=yes]
   --enable-sframe         Enable building with SFrame support [default=no]
 
 Optional Packages:
@@ -4429,7 +4431,7 @@ if test ${enable_bind_now+y}
 then :
   enableval=$enable_bind_now; bindnow=$enableval
 else case e in #(
-  e) bindnow=no ;;
+  e) bindnow=yes ;;
 esac
 fi
 
@@ -4444,12 +4446,12 @@ if test ${enable_stack_protector+y}
 then :
   enableval=$enable_stack_protector; enable_stack_protector=$enableval
 else case e in #(
-  e) enable_stack_protector=no ;;
+  e) enable_stack_protector= ;;
 esac
 fi
 
 case "$enable_stack_protector" in
-all|yes|no|strong) ;;
+all|yes|no|strong|"") ;;
 *) as_fn_error $? "Not a valid argument for --enable-stack-protector: \"$enable_stack_protector\"" "$LINENO" 5;;
 esac
 
@@ -4676,7 +4678,7 @@ if test ${enable_fortify_source+y}
 then :
   enableval=$enable_fortify_source; enable_fortify_source=$enableval
 else case e in #(
-  e) enable_fortify_source=no ;;
+  e) enable_fortify_source=yes ;;
 esac
 fi
 
@@ -6048,6 +6050,13 @@ if test "$libc_cv_test_ssp" = yes; then
 
 fi
 
+if test -z "$enable_stack_protector"; then
+  if test "$libc_cv_ssp_strong" = yes; then
+    enable_stack_protector=strong
+  else
+    enable_stack_protector=no
+  fi
+fi
 
 if test "$enable_stack_protector" = yes && test "$libc_cv_ssp" = yes; then
   stack_protector="-fstack-protector"
@@ -6195,6 +6204,37 @@ esac
 fi
 { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $libc_cv_textrel_ifunc" >&5
 printf '%s\n' "$libc_cv_textrel_ifunc" >&6; }
+
+
+# Check if the test compiler and linker can create a shared object with a
+# text relocation.
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether the test linker supports text relocations" >&5
+printf %s "checking whether the test linker supports text relocations... " >&6; }
+if test ${libc_cv_test_textrel+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) cat > conftest.c <<EOF
+static const __UINTPTR_TYPE__ address __attribute__ ((used, section (".text")))
+  = (__UINTPTR_TYPE__) &address;
+EOF
+libc_cv_test_textrel=no
+if { ac_try='${TEST_CC-cc} $CFLAGS $CPPFLAGS $LDFLAGS $no_ssp
+		  -nostdlib -nostartfiles -fPIC -shared -Wl,-z,notext
+		  -o conftest.so conftest.c'
+  { { eval echo "\"\$as_me\":${as_lineno-$LINENO}: \"$ac_try\""; } >&5
+  (eval $ac_try) 2>&5
+  ac_status=$?
+  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
+  test $ac_status = 0; }; } \
+   && LC_ALL=C $READELF -dW conftest.so | grep -q TEXTREL; then
+  libc_cv_test_textrel=yes
+fi
+rm -f conftest* ;;
+esac
+fi
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $libc_cv_test_textrel" >&5
+printf '%s\n' "$libc_cv_test_textrel" >&6; }
 
 
 # Check if CC supports attribute retain as it is used in attribute_used_retain macro.
@@ -6967,6 +7007,43 @@ if test $libc_linker_feature = yes; then
   libc_cv_test_no_error_execstack=yes
 else
   libc_cv_test_no_error_execstack=no
+fi
+CC="$saved_CC"
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $libc_linker_feature" >&5
+printf '%s\n' "$libc_linker_feature" >&6; }
+
+
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for linker that supports --no-error-rwx-segments" >&5
+printf %s "checking for linker that supports --no-error-rwx-segments... " >&6; }
+libc_linker_feature=no
+cat > conftest.c <<EOF
+int _start (void) { return 42; }
+EOF
+saved_CC="$CC"
+CC="$TEST_CC"
+if { ac_try='${CC-cc} $CFLAGS $CPPFLAGS $LDFLAGS $no_ssp
+		  -Wl,--no-error-rwx-segments -nostdlib -nostartfiles
+		  -fPIC -shared -o conftest.so conftest.c
+		  1>&5'
+  { { eval echo "\"\$as_me\":${as_lineno-$LINENO}: \"$ac_try\""; } >&5
+  (eval $ac_try) 2>&5
+  ac_status=$?
+  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
+  test $ac_status = 0; }; }
+then
+  if ${CC-cc} $CFLAGS $CPPFLAGS $LDFLAGS $no_ssp -Wl,--no-error-rwx-segments -nostdlib \
+      -nostartfiles -fPIC -shared -o conftest.so conftest.c 2>&1 \
+      | grep "warning: --no-error-rwx-segments ignored" > /dev/null 2>&1; then
+    true
+  else
+    libc_linker_feature=yes
+  fi
+fi
+rm -f conftest*
+if test $libc_linker_feature = yes; then
+  libc_cv_test_no_error_rwx_segments=yes
+else
+  libc_cv_test_no_error_rwx_segments=no
 fi
 CC="$saved_CC"
 { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $libc_linker_feature" >&5

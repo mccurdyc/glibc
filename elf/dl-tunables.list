@@ -21,6 +21,10 @@
 # minval: Optional minimum acceptable value
 # maxval: Optional maximum acceptable value
 # default: Optional default value (if not specified it will be 0 or "")
+# values: Optional names, separated by spaces, of the values 0 to maxval of
+#	  an INT_32 tunable with minval 0, which then only accepts the names.
+#	  The values are the constants TUNABLE_ENUM (top, ns, id, name) of
+#	  the enum type TUNABLE_ENUM_TYPE (top, ns, id).
 # env_alias: An alias environment variable
 
 glibc {
@@ -117,6 +121,49 @@ glibc {
       minval: 0
       maxval: 2
       default: 1
+    }
+    require_pie {
+      type: INT_32
+      minval: 0
+      maxval: 1
+      default: 0
+    }
+    refuse_textrel {
+      type: INT_32
+      minval: 0
+      maxval: 1
+      default: 0
+    }
+    refuse_rwx_segments {
+      type: INT_32
+      minval: 0
+      maxval: 1
+      default: 0
+    }
+    bind_now {
+      type: INT_32
+      minval: 0
+      maxval: 1
+      default: 0
+    }
+    ignore_relative_rpath {
+      type: INT_32
+      minval: 0
+      maxval: 1
+      default: 0
+    }
+    require_relro {
+      type: INT_32
+      minval: 0
+      maxval: 2
+      default: 0
+      values: none partial full
+    }
+    hardened {
+      type: INT_32
+      minval: 0
+      maxval: 1
+      default: 0
     }
   }
 
